@@ -37,8 +37,8 @@ jobs:
           extension="$app/PlugIns/Keyboard.appex"
           for bundle in "$app" "$extension"; do
             executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Info.plist")"
-            xcrun lipo -verify_arch arm64 "$bundle/$executable"
-            xcrun vtool -show-build "$bundle/$executable" | grep -E 'platform +IOS$'
+            xcrun lipo "$bundle/$executable" -verify_arch arm64
+            xcrun vtool -show-build "$bundle/$executable" | grep -E '^[[:space:]]*platform[[:space:]]+(IOS|2)[[:space:]]*$'
           done
           test "$(git rev-parse HEAD)" = "ae92f04e0b0a07ce0c222277fb67043e8dc52408"
           mkdir -p "$RUNNER_TEMP/universe-package/Payload"
