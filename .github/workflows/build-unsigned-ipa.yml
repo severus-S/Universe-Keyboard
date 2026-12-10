@@ -1,0 +1,55 @@
+name: Build unsigned iPhone IPA
+on:
+  push:
+    branches:
+      - build-ipa-*
+    paths:
+      - .github/workflows/build-unsigned-ipa.yml
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - name: Check out the original source
+        uses: actions/checkout@v4
+        with:
+          repository: shchnk1103/Universe-Keyboard
+          ref: ae92f04e0b0a07ce0c222277fb67043e8dc52408
+          persist-credentials: false
+      - name: Prepare pinned RIME dependencies
+        run: bash scripts/ensure_rime_vendor.sh fetch
+      - name: Build Release for iPhone
+        run: |
+          xcodebuild -version
+          xcodebuild -project "Universe Keyboard.xcodeproj" \
+            -scheme "Universe Keyboard" -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/universe-build" \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Verify and package the app and keyboard
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/universe-build/Build/Products/Release-iphoneos/Universe Keyboard.app"
+          extension="$app/PlugIns/Keyboard.appex"
+          for bundle in "$app" "$extension"; do
+            executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Info.plist")"
+            xcrun lipo -verify_arch arm64 "$bundle/$executable"
+            xcrun vtool -show-build "$bundle/$executable" | grep -E 'platform +IOS$'
+          done
+          test "$(git rev-parse HEAD)" = "ae92f04e0b0a07ce0c222277fb67043e8dc52408"
+          mkdir -p "$RUNNER_TEMP/universe-package/Payload"
+          ditto "$app" "$RUNNER_TEMP/universe-package/Payload/Universe Keyboard.app"
+          cd "$RUNNER_TEMP/universe-package"
+          ditto -c -k --keepParent Payload "Universe-Keyboard-ae92f04-unsigned.ipa"
+          shasum -a 256 "Universe-Keyboard-ae92f04-unsigned.ipa"
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Universe-Keyboard-ae92f04-unsigned
+          path: ${{ runner.temp }}/universe-package/*.ipa
+          if-no-files-found: error
+          compression-level: 0
